@@ -36,3 +36,32 @@ export function afterReview(inbox: Inbox, number: number, verdict: InboxItem["re
     }),
   };
 }
+
+export type MineSectionId = "returned" | "approved" | "waiting" | "drafts";
+
+export interface MineSection {
+  id: MineSectionId;
+  title: string;
+  items: InboxItem[];
+}
+
+const MINE_SECTIONS: Array<[MineSectionId, string]> = [
+  ["returned", "Returned to you"],
+  ["approved", "Approved"],
+  ["waiting", "Waiting for reviewers"],
+  ["drafts", "Drafts"],
+];
+
+const mineSectionOf = (item: InboxItem): MineSectionId =>
+  item.state === "draft"
+    ? "drafts"
+    : item.reviewDecision === "changes_requested"
+      ? "returned"
+      : item.reviewDecision === "approved"
+        ? "approved"
+        : "waiting";
+
+/** Splits your pull requests by review state. Every section is returned, also when it's empty. */
+export function mineSections(items: InboxItem[]): MineSection[] {
+  return MINE_SECTIONS.map(([id, title]) => ({ id, title, items: items.filter((i) => mineSectionOf(i) === id) }));
+}

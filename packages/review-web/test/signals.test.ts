@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Inbox, InboxItem, StackEntry } from "../src/api";
-import { afterReview, keepKnownSignals } from "../src/lib/inbox";
+import { afterReview, keepKnownSignals, mineSections } from "../src/lib/inbox";
 import { entryReadiness } from "../src/lib/status";
 
 const item = (number: number, extra: Partial<InboxItem> = {}): InboxItem => ({
@@ -91,3 +91,27 @@ describe("afterReview", () => {
   });
 });
 
+
+describe("mineSections", () => {
+  it("splits your pull requests by review state, in a fixed order, keeping empty sections", () => {
+    const sections = mineSections([
+      item(1, { state: "draft", reviewDecision: "changes_requested" }),
+      item(2, { reviewDecision: "approved" }),
+      item(3, { reviewDecision: "changes_requested" }),
+      item(4, { reviewDecision: "commented" }),
+      item(5, { reviewDecision: null }),
+    ]);
+    expect(sections.map((s) => [s.id, s.items.map((i) => i.id)])).toEqual([
+      ["returned", ["pr-3"]],
+      ["approved", ["pr-2"]],
+      ["waiting", ["pr-4", "pr-5"]],
+      ["drafts", ["pr-1"]],
+    ]);
+    expect(mineSections([item(6, { reviewDecision: "approved" })]).map((s) => [s.id, s.items.length])).toEqual([
+      ["returned", 0],
+      ["approved", 1],
+      ["waiting", 0],
+      ["drafts", 0],
+    ]);
+  });
+});

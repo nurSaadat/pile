@@ -6,10 +6,20 @@ import { itemReadiness } from "../lib/status";
 import { modKey, navigate, plural, timeAgo, useNow, useShortcuts, usePersisted } from "../lib/util";
 import { Avatar, ChecksDot, cx, Kbd, Pill, PRStateIcon, StatusBadge } from "./ui";
 import { clusters, type Cluster } from "./Inbox";
+import { mineSections } from "../lib/inbox";
 import { RailCell, railWidth } from "./StackRail";
 import type { RailRow } from "../lib/stack-tree";
 
 type Filter = "all" | InboxGroup["id"];
+
+/** A section on the page. "Yours" shows as several sections, one per review state. */
+interface Section {
+  id: string;
+  title: string;
+  items: InboxItem[];
+  /** Shown with a count of 0 when it has no pull requests. */
+  keepEmpty: boolean;
+}
 
 const FILTERS: Array<[Filter, string]> = [
   ["all", "All"],
@@ -52,11 +62,16 @@ export function InboxPage({ inbox, session, loading, onSearch }: { inbox: Inbox 
   }, []);
 
   // The inbox is your work; everyone else's PRs are found with ⌘K.
-  const groups = useMemo(() => {
+  const groups = useMemo((): Section[] => {
     const shown = FILTERS.some(([id]) => id === filter) ? filter : "all";
     return (inbox?.groups ?? [])
       .filter((g) => !g.searchOnly && g.id !== "others" && (shown === "all" || g.id === shown))
-      .filter((g) => g.items.length > 0 || g.id === "needs_review");
+      .flatMap((g): Section[] =>
+        g.id === "mine"
+          ? mineSections(g.items).map((s) => ({ ...s, keepEmpty: true }))
+          : [{ id: g.id, title: GROUP_TITLES[g.id], items: g.items, keepEmpty: g.id === "needs_review" }],
+      )
+      .filter((g) => g.items.length > 0 || g.keepEmpty);
   }, [inbox, filter]);
 
   // The few PRs most recently active in review, one row each (not their whole stacks).
@@ -210,11 +225,12 @@ export function InboxPage({ inbox, session, loading, onSearch }: { inbox: Inbox 
             <RecentSection items={recent} collapsed={!!collapsed.recent} onToggle={() => toggle("recent")} />
           )}
           <section className="mt-7" data-section={group.id}>
-            <SectionHeader title={GROUP_TITLES[group.id]} count={group.items.length} collapsed={!!collapsed[group.id]} onToggle={() => toggle(group.id)}>
+            <SectionHeader title={group.title} count={group.items.length} collapsed={!!collapsed[group.id]} onToggle={() => toggle(group.id)}>
               {inbox?.partial && <span className="animate-pulse-soft tracking-[2px] text-fg-3">···</span>}
             </SectionHeader>
             {collapsed[group.id] ? null : group.items.length === 0 ? (
-              <div className="flex h-14 items-center justify-center gap-2 rounded-xl border border-line bg-panel text-fg-2">
+              // Your sections show only their title and a count of 0.
+              group.id === "needs_review" && <div className="flex h-14 items-center justify-center gap-2 rounded-xl border border-line bg-panel text-fg-2">
                 <Sparkles size={15} className="shrink-0" /> You're all caught up.
               </div>
             ) : (
